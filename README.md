@@ -242,6 +242,9 @@ aws iam create-user --user-name hacker --profile victima
 
 ### PHASE 5 — Privilege Escalation via Lambda
 
+> ⚠️ **Before running:** replace `YOUR_ACCOUNT_ID` in the `create-function` command with your actual AWS account ID.  
+> You can get it by running: `aws sts get-caller-identity --query Account --output text`
+
 #### PowerShell (Windows)
 
 ```powershell
@@ -273,7 +276,7 @@ def handler(event, context):
 # Package it
 Compress-Archive -Path index.py -DestinationPath lambda.zip -Force
 
-# Deploy with LambdaAdminRole (iam:PassRole abuse)
+# ⚠️ Replace YOUR_ACCOUNT_ID before running this command
 aws lambda create-function `
   --function-name backdoor-fn `
   --runtime python3.11 `
@@ -320,7 +323,7 @@ EOF
 # Package it
 zip lambda.zip index.py
 
-# Deploy with LambdaAdminRole (iam:PassRole abuse)
+# ⚠️ Replace YOUR_ACCOUNT_ID before running this command
 aws lambda create-function \
   --function-name backdoor-fn \
   --runtime python3.11 \
@@ -357,8 +360,8 @@ aws iam list-attached-user-policies --user-name hacker --profile victima
 | Attack Phase | Detection | Prevention |
 |---|---|---|
 | Leaked credential | GitGuardian, TruffleHog | Pre-commit hooks with `git-secrets` |
-| Reconnaissance | CloudTrail + GuardDuty alerts | - |
-| ListRoles enumeration | CloudTrail: unusual IAM read activity | - |
+| Reconnaissance | CloudTrail + GuardDuty alerts | — |
+| ListRoles enumeration | CloudTrail: unusual IAM read activity | — |
 | Lambda creation | CloudTrail: `CreateFunction` event | SCP restricting `iam:PassRole` |
 | Backdoor user created | AWS Config Rule: IAM user created outside IaC | Require MFA, deny without MFA |
 | Secret exfiltration | CloudTrail: `GetSecretValue` spike | Secrets rotation + resource policies |
@@ -368,26 +371,36 @@ aws iam list-attached-user-policies --user-name hacker --profile victima
 
 ## 🧹 Cleanup — Run After Demo
 
+> ⚠️ Run this in full after every demo session. All resources below must be deleted to leave the sandbox account clean.
+
 ### PowerShell (Windows)
 
 ```powershell
 # Delete Lambda
 aws lambda delete-function --function-name backdoor-fn
 
-# Delete backdoor user
+# Delete backdoor user (detach policy, delete keys, then delete user)
 aws iam detach-user-policy --user-name hacker --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
-aws iam delete-access-key --user-name hacker --access-key-id YOUR_KEY_ID
+aws iam delete-access-key --user-name hacker --access-key-id YOUR_HACKER_KEY_ID
 aws iam delete-user --user-name hacker
 
-# Delete S3 bucket
+# Delete S3 bucket and all contents
 aws s3 rb s3://empresa-datos-produccion-demo-2024 --force
 
-# Delete secrets
+# Delete secrets (immediate, no recovery window)
 aws secretsmanager delete-secret --secret-id prod/db/password --force-delete-without-recovery
 aws secretsmanager delete-secret --secret-id prod/api/stripe-key --force-delete-without-recovery
 
-# Delete victima user keys (revoke immediately after demo)
+# Revoke victima user access keys immediately after demo
 aws iam delete-access-key --user-name victima --access-key-id AKIA...
+
+# Delete victima IAM user (detach policy first)
+aws iam detach-user-policy --user-name victima --policy-arn arn:aws:iam::YOUR_ACCOUNT_ID:policy/VictimaPolicy
+aws iam delete-user --user-name victima
+
+# Delete LambdaAdminRole (detach policy first)
+aws iam detach-role-policy --role-name LambdaAdminRole --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
+aws iam delete-role --role-name LambdaAdminRole
 ```
 
 ### Linux / Mac (Bash)
@@ -396,20 +409,28 @@ aws iam delete-access-key --user-name victima --access-key-id AKIA...
 # Delete Lambda
 aws lambda delete-function --function-name backdoor-fn
 
-# Delete backdoor user
+# Delete backdoor user (detach policy, delete keys, then delete user)
 aws iam detach-user-policy --user-name hacker --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
-aws iam delete-access-key --user-name hacker --access-key-id YOUR_KEY_ID
+aws iam delete-access-key --user-name hacker --access-key-id YOUR_HACKER_KEY_ID
 aws iam delete-user --user-name hacker
 
-# Delete S3 bucket
+# Delete S3 bucket and all contents
 aws s3 rb s3://empresa-datos-produccion-demo-2024 --force
 
-# Delete secrets
+# Delete secrets (immediate, no recovery window)
 aws secretsmanager delete-secret --secret-id prod/db/password --force-delete-without-recovery
 aws secretsmanager delete-secret --secret-id prod/api/stripe-key --force-delete-without-recovery
 
-# Delete victima user keys (revoke immediately after demo)
+# Revoke victima user access keys immediately after demo
 aws iam delete-access-key --user-name victima --access-key-id AKIA...
+
+# Delete victima IAM user (detach policy first)
+aws iam detach-user-policy --user-name victima --policy-arn arn:aws:iam::YOUR_ACCOUNT_ID:policy/VictimaPolicy
+aws iam delete-user --user-name victima
+
+# Delete LambdaAdminRole (detach policy first)
+aws iam detach-role-policy --role-name LambdaAdminRole --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
+aws iam delete-role --role-name LambdaAdminRole
 ```
 
 ---
@@ -426,7 +447,7 @@ aws iam delete-access-key --user-name victima --access-key-id AKIA...
 
 ## 👨‍💻 Author
 
-**Luis Valdivia**
+**Luis Valdivia**  
 CTO at +1 Design & Development | AWS Community Builder
 
 🔗 [linktr.ee/lvaldiviah](https://linktr.ee/lvaldiviah)
